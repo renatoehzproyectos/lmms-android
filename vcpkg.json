@@ -6,13 +6,20 @@
 			"name": "fftw3",
 			"default-features": false,
 			"features": [
-				"sse",
-				"sse2"
+				{
+					"name": "sse",
+					"platform": "!arm"
+				},
+				{
+					"name": "sse2",
+					"platform": "!arm"
+				}
 			]
 		},
 		{
 			"name": "fltk",
-			"default-features": false
+			"default-features": false,
+			"platform": "!android"
 		},
 		{
 			"name": "fluidsynth",

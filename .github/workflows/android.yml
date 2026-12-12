@@ -34,7 +34,7 @@ jobs:
         with: { distribution: temurin, java-version: 17 }
 
       - name: Install build tools
-        run: sudo apt-get update && sudo apt-get install -y ninja-build
+        run: sudo apt-get update && sudo apt-get install -y ninja-build autoconf autoconf-archive automake libtool
 
       - name: Accept Android licenses and install NDK/platform
         run: |
