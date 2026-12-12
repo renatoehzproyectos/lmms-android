@@ -7,7 +7,7 @@
 			"default-features": false,
 			"features": [
 				{
-				"name": "sse",
+					"name": "sse",
 					"platform": "!arm"
 				},
 				{
@@ -18,7 +18,8 @@
 		},
 		{
 			"name": "fltk",
-			"default-features": false
+			"default-features": false,
+			"platform": "!android"
 		},
 		{
 			"name": "fluidsynth",
