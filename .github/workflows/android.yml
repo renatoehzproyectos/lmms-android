@@ -14,9 +14,12 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with: { submodules: recursive }
-      - run: scripts/android/fetch-submodules.sh
+      - name: Fetch submodules (fallback)
+        run: bash scripts/android/fetch-submodules.sh
       - uses: actions/setup-java@v4
         with: { distribution: temurin, java-version: 17 }
+      - name: Install build tools
+        run: sudo apt-get update && sudo apt-get install -y ninja-build
       - uses: android-actions/setup-android@v3
       - name: Install NDK and platform
         run: sdkmanager "ndk;${NDK_VERSION}" "platforms;android-35" "build-tools;35.0.0"
@@ -26,7 +29,7 @@ jobs:
       - name: Qt for Android arm64
         uses: jurplel/install-qt-action@v4
         with: { version: "${{ env.QT_VERSION }}", host: linux, target: android, arch: android_arm64_v8a, dir: "${{ runner.temp }}/qt", set-env: false, cache: true }
-      - name: Build native dependencies (vcpkg, arm64-android)
+      - name: Bootstrap vcpkg
         run: |
           git clone --depth 1 https://github.com/microsoft/vcpkg "$RUNNER_TEMP/vcpkg"
           "$RUNNER_TEMP/vcpkg/bootstrap-vcpkg.sh" -disableMetrics
@@ -49,5 +52,6 @@ jobs:
         run: |
           mkdir out
           find build-android -name '*debug*.apk' -o -name '*.apk' | head -1 | xargs -I{} cp {} out/LMMS-Android-arm64-debug.apk
+          ls -la out/
       - uses: actions/upload-artifact@v4
         with: { name: LMMS-Android-arm64-debug.apk, path: out/LMMS-Android-arm64-debug.apk, if-no-files-found: error }
