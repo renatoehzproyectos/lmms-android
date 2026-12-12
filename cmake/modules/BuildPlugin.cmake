@@ -46,12 +46,26 @@ MACRO(BUILD_PLUGIN PLUGIN_NAME)
 	ENDIF(LMMS_BUILD_WIN32)
 
 	IF (NOT PLUGIN_LINK)
-		SET(PLUGIN_LINK "MODULE")
+		# On Android plugins are packaged as extra shared libs alongside the
+		# main MODULE produced by qt_add_executable.
+		IF(LMMS_BUILD_ANDROID)
+			SET(PLUGIN_LINK "SHARED")
+		ELSE()
+			SET(PLUGIN_LINK "MODULE")
+		ENDIF()
 	ENDIF()
 
 	ADD_LIBRARY(${PLUGIN_NAME} ${PLUGIN_LINK} ${PLUGIN_SOURCES} ${plugin_MOC_out} ${RCC_OUT})
 
-	target_link_libraries("${PLUGIN_NAME}" lmms Qt${QT_VERSION_MAJOR}::Widgets Qt${QT_VERSION_MAJOR}::Xml)
+	# qt_add_executable on Android creates a MODULE library for the activity.
+	# CMake forbids linking MODULE into another target, so resolve lmms symbols
+	# at load time instead of linking against the MODULE.
+	IF(LMMS_BUILD_ANDROID)
+		target_link_libraries("${PLUGIN_NAME}" Qt${QT_VERSION_MAJOR}::Widgets Qt${QT_VERSION_MAJOR}::Xml)
+		target_link_options("${PLUGIN_NAME}" PRIVATE "-Wl,--allow-shlib-undefined")
+	ELSE()
+		target_link_libraries("${PLUGIN_NAME}" lmms Qt${QT_VERSION_MAJOR}::Widgets Qt${QT_VERSION_MAJOR}::Xml)
+	ENDIF()
 
 	INSTALL(TARGETS ${PLUGIN_NAME}
 		LIBRARY DESTINATION "${PLUGIN_DIR}"
@@ -90,4 +104,3 @@ MACRO(BUILD_PLUGIN PLUGIN_NAME)
 	SET_PROPERTY(GLOBAL APPEND PROPERTY PLUGINS_BUILT ${PLUGIN_NAME})
 	GET_PROPERTY(PLUGINS_BUILT GLOBAL PROPERTY PLUGINS_BUILT)
 ENDMACRO(BUILD_PLUGIN)
-
