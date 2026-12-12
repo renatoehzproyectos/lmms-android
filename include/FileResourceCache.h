@@ -26,11 +26,22 @@
 #define LMMS_FILE_RESOURCE_CACHE_H
 
 #include <filesystem>
+#include <functional>
 #include <memory>
+#include <string>
 #include <type_traits>
 #include <unordered_map>
 
 namespace lmms {
+
+// Android NDK libc++ does not provide std::hash<std::filesystem::path>.
+struct PathHash
+{
+	std::size_t operator()(const std::filesystem::path& p) const noexcept
+	{
+		return std::hash<std::string>{}(p.string());
+	}
+};
 
 /**
  * @brief A non-owning cache for resources loaded from file paths.
@@ -84,7 +95,7 @@ private:
 		std::filesystem::file_time_type lastWriteTime;
 	};
 
-	std::unordered_map<std::filesystem::path, Entry> m_entries;
+	std::unordered_map<std::filesystem::path, Entry, PathHash> m_entries;
 };
 } // namespace lmms
 
