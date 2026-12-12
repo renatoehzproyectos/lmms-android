@@ -19,6 +19,17 @@ jobs:
       - name: Fetch submodules (fallback)
         run: bash scripts/android/fetch-submodules.sh
 
+      - name: Android UI dialog touch workaround
+        run: |
+          set -euo pipefail
+          # Recover SetupDialog.cpp if a bad placeholder commit is on the branch
+          if ! grep -q 'SetupDialog::accept' src/gui/modals/SetupDialog.cpp; then
+            echo "Restoring SetupDialog.cpp from known-good commit"
+            curl -fsSL -o src/gui/modals/SetupDialog.cpp \
+              "https://raw.githubusercontent.com/renatoehzproyectos/lmms-android/0dcf17e4be1975f53cebe84982a0a193180340f1/src/gui/modals/SetupDialog.cpp"
+          fi
+          python3 scripts/android/patch-android-dialogs.py
+
       - uses: actions/setup-java@v4
         with: { distribution: temurin, java-version: 17 }
 
@@ -76,48 +87,38 @@ jobs:
         run: |
           set -euo pipefail
           export ANDROID_NDK_HOME="$ANDROID_SDK_ROOT/ndk/$NDK_VERSION"
-
-          # install-qt-action may place kits under qt/<ver>/ or qt/Qt/<ver>/
+          export ANDROID_SDK_ROOT ANDROID_HOME="$ANDROID_SDK_ROOT"
           QT_ANDROID=""
           for candidate in \
-            "$RUNNER_TEMP/qt/Qt/$QT_VERSION/android_arm64_v8a" \
-            "$RUNNER_TEMP/qt/$QT_VERSION/android_arm64_v8a"; do
+            "$RUNNER_TEMP/qt/Qt/${QT_VERSION}/android_arm64_v8a" \
+            "$RUNNER_TEMP/qt/${QT_VERSION}/android_arm64_v8a" \
+            "$RUNNER_TEMP/Qt/${QT_VERSION}/android_arm64_v8a"; do
             if [ -f "$candidate/lib/cmake/Qt6/qt.toolchain.cmake" ]; then
               QT_ANDROID="$candidate"
               break
             fi
           done
           if [ -z "$QT_ANDROID" ]; then
-            QT_ANDROID=$(find "$RUNNER_TEMP/qt" -type f -path '*/lib/cmake/Qt6/qt.toolchain.cmake' | head -1 | sed 's|/lib/cmake/Qt6/qt.toolchain.cmake||')
+            QT_ANDROID=$(find "$RUNNER_TEMP/qt" -type f -path '*/lib/cmake/Qt6/qt.toolchain.cmake' 2>/dev/null | head -1 | sed 's|/lib/cmake/Qt6/qt.toolchain.cmake||' || true)
           fi
-
-          QT_HOST=""
-          for candidate in \
-            "$RUNNER_TEMP/qt/Qt/$QT_VERSION/gcc_64" \
-            "$RUNNER_TEMP/qt/$QT_VERSION/gcc_64"; do
-            if [ -d "$candidate" ]; then
-              QT_HOST="$candidate"
-              break
-            fi
-          done
-
-          echo "QT_ANDROID=$QT_ANDROID"
-          echo "QT_HOST=$QT_HOST"
+          if [ -z "$QT_ANDROID" ] || [ ! -f "$QT_ANDROID/lib/cmake/Qt6/qt.toolchain.cmake" ]; then
+            echo "Qt Android toolchain not found under $RUNNER_TEMP/qt" >&2
+            find "$RUNNER_TEMP" -name 'qt.toolchain.cmake' 2>/dev/null | head -20 || true
+            exit 1
+          fi
+          echo "Using Qt Android at $QT_ANDROID"
           test -f "$QT_ANDROID/lib/cmake/Qt6/qt.toolchain.cmake"
-          test -d "$QT_HOST"
 
           cmake -S . -B build-android -G Ninja -C cmake/android-arm64.cmake \
             -DCMAKE_BUILD_TYPE=Debug \
             -DCMAKE_TOOLCHAIN_FILE="$RUNNER_TEMP/vcpkg/scripts/buildsystems/vcpkg.cmake" \
             -DVCPKG_CHAINLOAD_TOOLCHAIN_FILE="$QT_ANDROID/lib/cmake/Qt6/qt.toolchain.cmake" \
             -DVCPKG_TARGET_TRIPLET=arm64-android \
-            -DVCPKG_MANIFEST_DIR=android \
-            -DQT_HOST_PATH="$QT_HOST" \
-            -DANDROID_ABI=arm64-v8a \
-            -DANDROID_PLATFORM=$ANDROID_PLATFORM \
-            -DQT_ANDROID_ABIS=arm64-v8a \
             -DANDROID_SDK_ROOT="$ANDROID_SDK_ROOT" \
-            -DANDROID_NDK_ROOT="$ANDROID_NDK_HOME"
+            -DANDROID_NDK_HOME="$ANDROID_NDK_HOME" \
+            -DQT_HOST_PATH="$RUNNER_TEMP/qt/Qt/${QT_VERSION}/gcc_64" \
+            -DWANT_QT6=ON \
+            -DWANT_OBOE=ON
 
       - name: Build APK
         run: cmake --build build-android --target apk --parallel
@@ -125,15 +126,14 @@ jobs:
       - name: Collect artifact
         run: |
           set -euo pipefail
-          mkdir -p out
-          apk=$(find build-android -name '*.apk' | head -1 || true)
-          echo "Found APK: $apk"
-          test -n "$apk"
-          cp "$apk" out/LMMS-Android-arm64-debug.apk
-          ls -lah out/
+          mkdir -p dist
+          APK=$(find build-android -name '*.apk' | head -1)
+          test -n "$APK"
+          cp "$APK" dist/LMMS-Android-arm64-debug.apk
+          ls -lh dist/
 
       - uses: actions/upload-artifact@v4
         with:
           name: LMMS-Android-arm64-debug.apk
-          path: out/LMMS-Android-arm64-debug.apk
+          path: dist/LMMS-Android-arm64-debug.apk
           if-no-files-found: error
