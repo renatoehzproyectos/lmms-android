@@ -1,0 +1,15 @@
+{
+	"$schema": "https://raw.githubusercontent.com/microsoft/vcpkg-tool/main/docs/vcpkg.schema.json",
+	"name": "lmms-android",
+	"dependencies": [
+		{ "name": "fftw3", "default-features": false },
+		{ "name": "libsamplerate", "default-features": false },
+		{ "name": "libsndfile", "default-features": false, "features": ["external-libs", "mpeg"] },
+		{ "name": "libogg", "default-features": false },
+		{ "name": "libvorbis", "default-features": false },
+		{ "name": "libflac", "default-features": false },
+		{ "name": "mp3lame", "default-features": false },
+		{ "name": "fluidsynth", "default-features": false, "features": ["sndfile"] },
+		{ "name": "zlib", "default-features": false }
+	]
+}

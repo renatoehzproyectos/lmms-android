@@ -1,0 +1,29 @@
+<?xml version="1.0"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    package="org.lmms.android"
+    android:installLocation="auto"
+    android:versionCode="1"
+    android:versionName="1.3.0-alpha-android0">
+    <supports-screens android:largeScreens="true" android:normalScreens="true"
+        android:smallScreens="true" android:anyDensity="true"/>
+    <uses-permission android:name="android.permission.RECORD_AUDIO"/>
+    <uses-permission android:name="android.permission.WAKE_LOCK"/>
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE"/>
+    <uses-feature android:name="android.hardware.audio.low_latency" android:required="false"/>
+    <uses-feature android:name="android.software.midi" android:required="false"/>
+    <application android:name="org.qtproject.qt.android.bindings.QtApplication"
+        android:label="LMMS" android:hardwareAccelerated="true"
+        android:extractNativeLibs="true" android:requestLegacyExternalStorage="false">
+        <activity android:name="org.qtproject.qt.android.bindings.QtActivity"
+            android:label="LMMS" android:exported="true"
+            android:screenOrientation="landscape"
+            android:configChanges="orientation|uiMode|screenLayout|screenSize|smallestScreenSize|layoutDirection|locale|fontScale|keyboard|keyboardHidden|navigation|mcc|mnc|density"
+            android:launchMode="singleTop">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN"/>
+                <category android:name="android.intent.category.LAUNCHER"/>
+            </intent-filter>
+            <meta-data android:name="android.app.lib_name" android:value="lmms"/>
+        </activity>
+    </application>
+</manifest>
