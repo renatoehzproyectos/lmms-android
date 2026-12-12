@@ -26,6 +26,7 @@
 #define LMMS_ARRAY_VECTOR_H
 
 #include <algorithm>
+#include <compare>
 #include <cassert>
 #include <cstddef>
 #include <iterator>
@@ -354,7 +355,17 @@ public:
 
 	friend constexpr auto operator<=>(const ArrayVector& l, const ArrayVector& r)
 	{
-		return std::lexicographical_compare_three_way(l.begin(), l.end(), r.begin(), r.end());
+		// Avoid std::lexicographical_compare_three_way: not always available in
+		// Android NDK libc++ even with -std=c++20.
+		const auto n = std::min(l.size(), r.size());
+		for (size_type i = 0; i < n; ++i)
+		{
+			if (l[i] < r[i]) { return std::strong_ordering::less; }
+			if (r[i] < l[i]) { return std::strong_ordering::greater; }
+		}
+		if (l.size() < r.size()) { return std::strong_ordering::less; }
+		if (r.size() < l.size()) { return std::strong_ordering::greater; }
+		return std::strong_ordering::equal;
 	}
 
 	friend bool operator==(const ArrayVector& l, const ArrayVector& r)
