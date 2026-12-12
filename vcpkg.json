@@ -4,11 +4,7 @@
 	"dependencies": [
 		{
 			"name": "fftw3",
-			"default-features": false,
-			"features": [
-				"sse",
-				"sse2"
-			]
+			"default-features": false
 		},
 		{
 			"name": "fltk",
