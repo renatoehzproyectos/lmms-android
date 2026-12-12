@@ -4,9 +4,10 @@ on:
   push:
     branches: [android]
 env:
-  QT_VERSION: 6.8.3      # pinned guess; verify Qt<->NDK pairing (Qt 6.8 documents NDK r26b)
+  QT_VERSION: 6.8.3
   NDK_VERSION: 26.1.10909125
   ANDROID_PLATFORM: android-28
+  ANDROID_SDK_ROOT: /usr/local/lib/android/sdk
 jobs:
   apk-arm64-debug:
     runs-on: ubuntu-24.04
@@ -14,44 +15,94 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with: { submodules: recursive }
+
       - name: Fetch submodules (fallback)
         run: bash scripts/android/fetch-submodules.sh
+
       - uses: actions/setup-java@v4
         with: { distribution: temurin, java-version: 17 }
+
       - name: Install build tools
         run: sudo apt-get update && sudo apt-get install -y ninja-build
-      - uses: android-actions/setup-android@v3
-      - name: Install NDK and platform
-        run: sdkmanager "ndk;${NDK_VERSION}" "platforms;android-35" "build-tools;35.0.0"
+
+      - name: Accept Android licenses and install NDK/platform
+        run: |
+          set -euo pipefail
+          yes | sdkmanager --licenses >/dev/null || true
+          sdkmanager --install \
+            "ndk;${NDK_VERSION}" \
+            "platforms;android-35" \
+            "platforms;android-28" \
+            "build-tools;35.0.0"
+          echo "ANDROID_SDK_ROOT=$ANDROID_SDK_ROOT" >> "$GITHUB_ENV"
+          echo "ANDROID_HOME=$ANDROID_SDK_ROOT" >> "$GITHUB_ENV"
+          echo "ANDROID_NDK_HOME=$ANDROID_SDK_ROOT/ndk/$NDK_VERSION" >> "$GITHUB_ENV"
+          ls -la "$ANDROID_SDK_ROOT/ndk/$NDK_VERSION" | head
+
       - name: Qt host (desktop tools)
         uses: jurplel/install-qt-action@v4
-        with: { version: "${{ env.QT_VERSION }}", host: linux, target: desktop, arch: linux_gcc_64, dir: "${{ runner.temp }}/qt", set-env: false, cache: true }
+        with:
+          version: "${{ env.QT_VERSION }}"
+          host: linux
+          target: desktop
+          arch: linux_gcc_64
+          dir: "${{ runner.temp }}/qt"
+          set-env: false
+          cache: true
+
       - name: Qt for Android arm64
         uses: jurplel/install-qt-action@v4
-        with: { version: "${{ env.QT_VERSION }}", host: linux, target: android, arch: android_arm64_v8a, dir: "${{ runner.temp }}/qt", set-env: false, cache: true }
+        with:
+          version: "${{ env.QT_VERSION }}"
+          host: linux
+          target: android
+          arch: android_arm64_v8a
+          dir: "${{ runner.temp }}/qt"
+          set-env: false
+          cache: true
+
       - name: Bootstrap vcpkg
         run: |
           git clone --depth 1 https://github.com/microsoft/vcpkg "$RUNNER_TEMP/vcpkg"
           "$RUNNER_TEMP/vcpkg/bootstrap-vcpkg.sh" -disableMetrics
-        env: { ANDROID_NDK_HOME: "${{ env.ANDROID_SDK_ROOT }}/ndk/${{ env.NDK_VERSION }}" }
+
       - name: Configure
         run: |
+          set -euo pipefail
           export ANDROID_NDK_HOME="$ANDROID_SDK_ROOT/ndk/$NDK_VERSION"
           QT_ANDROID="$RUNNER_TEMP/qt/$QT_VERSION/android_arm64_v8a"
           QT_HOST="$RUNNER_TEMP/qt/$QT_VERSION/gcc_64"
+          echo "QT_ANDROID=$QT_ANDROID"
+          echo "QT_HOST=$QT_HOST"
+          ls -la "$QT_ANDROID/lib/cmake/Qt6" | head
           cmake -S . -B build-android -G Ninja -C cmake/android-arm64.cmake \
             -DCMAKE_BUILD_TYPE=Debug \
             -DCMAKE_TOOLCHAIN_FILE="$RUNNER_TEMP/vcpkg/scripts/buildsystems/vcpkg.cmake" \
             -DVCPKG_CHAINLOAD_TOOLCHAIN_FILE="$QT_ANDROID/lib/cmake/Qt6/qt.toolchain.cmake" \
-            -DVCPKG_TARGET_TRIPLET=arm64-android -DVCPKG_MANIFEST_DIR=android \
-            -DQT_HOST_PATH="$QT_HOST" -DANDROID_ABI=arm64-v8a -DANDROID_PLATFORM=$ANDROID_PLATFORM \
-            -DQT_ANDROID_ABIS=arm64-v8a -DANDROID_SDK_ROOT="$ANDROID_SDK_ROOT" -DANDROID_NDK_ROOT="$ANDROID_NDK_HOME"
+            -DVCPKG_TARGET_TRIPLET=arm64-android \
+            -DVCPKG_MANIFEST_DIR=android \
+            -DQT_HOST_PATH="$QT_HOST" \
+            -DANDROID_ABI=arm64-v8a \
+            -DANDROID_PLATFORM=$ANDROID_PLATFORM \
+            -DQT_ANDROID_ABIS=arm64-v8a \
+            -DANDROID_SDK_ROOT="$ANDROID_SDK_ROOT" \
+            -DANDROID_NDK_ROOT="$ANDROID_NDK_HOME"
+
       - name: Build APK
         run: cmake --build build-android --target apk --parallel
+
       - name: Collect artifact
         run: |
-          mkdir out
-          find build-android -name '*debug*.apk' -o -name '*.apk' | head -1 | xargs -I{} cp {} out/LMMS-Android-arm64-debug.apk
-          ls -la out/
+          set -euo pipefail
+          mkdir -p out
+          apk=$(find build-android -name '*.apk' | head -1)
+          echo "Found APK: $apk"
+          test -n "$apk"
+          cp "$apk" out/LMMS-Android-arm64-debug.apk
+          ls -lah out/
+
       - uses: actions/upload-artifact@v4
-        with: { name: LMMS-Android-arm64-debug.apk, path: out/LMMS-Android-arm64-debug.apk, if-no-files-found: error }
+        with:
+          name: LMMS-Android-arm64-debug.apk
+          path: out/LMMS-Android-arm64-debug.apk
+          if-no-files-found: error
