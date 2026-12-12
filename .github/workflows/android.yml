@@ -44,9 +44,7 @@ jobs:
           echo "ANDROID_SDK_ROOT=$ANDROID_SDK_ROOT" >> "$GITHUB_ENV"
           echo "ANDROID_HOME=$ANDROID_SDK_ROOT" >> "$GITHUB_ENV"
           echo "ANDROID_NDK_HOME=$ANDROID_SDK_ROOT/ndk/$NDK_VERSION" >> "$GITHUB_ENV"
-          ls -la "$ANDROID_SDK_ROOT/ndk/$NDK_VERSION" | head
 
-      # Qt 6.7+ Android packages live under all_os, not linux
       - name: Qt host (desktop tools)
         uses: jurplel/install-qt-action@v4
         with:
@@ -78,15 +76,36 @@ jobs:
         run: |
           set -euo pipefail
           export ANDROID_NDK_HOME="$ANDROID_SDK_ROOT/ndk/$NDK_VERSION"
-          # aqt/install-qt-action layout may place android under android_arm64_v8a
-          QT_ANDROID="$RUNNER_TEMP/qt/$QT_VERSION/android_arm64_v8a"
-          if [ ! -d "$QT_ANDROID" ]; then
-            QT_ANDROID=$(find "$RUNNER_TEMP/qt" -type d -path '*/lib/cmake/Qt6' | head -1 | sed 's|/lib/cmake/Qt6||')
+
+          # install-qt-action may place kits under qt/<ver>/ or qt/Qt/<ver>/
+          QT_ANDROID=""
+          for candidate in \
+            "$RUNNER_TEMP/qt/Qt/$QT_VERSION/android_arm64_v8a" \
+            "$RUNNER_TEMP/qt/$QT_VERSION/android_arm64_v8a"; do
+            if [ -f "$candidate/lib/cmake/Qt6/qt.toolchain.cmake" ]; then
+              QT_ANDROID="$candidate"
+              break
+            fi
+          done
+          if [ -z "$QT_ANDROID" ]; then
+            QT_ANDROID=$(find "$RUNNER_TEMP/qt" -type f -path '*/lib/cmake/Qt6/qt.toolchain.cmake' | head -1 | sed 's|/lib/cmake/Qt6/qt.toolchain.cmake||')
           fi
-          QT_HOST="$RUNNER_TEMP/qt/$QT_VERSION/gcc_64"
+
+          QT_HOST=""
+          for candidate in \
+            "$RUNNER_TEMP/qt/Qt/$QT_VERSION/gcc_64" \
+            "$RUNNER_TEMP/qt/$QT_VERSION/gcc_64"; do
+            if [ -d "$candidate" ]; then
+              QT_HOST="$candidate"
+              break
+            fi
+          done
+
           echo "QT_ANDROID=$QT_ANDROID"
           echo "QT_HOST=$QT_HOST"
-          ls -la "$QT_ANDROID/lib/cmake/Qt6" | head
+          test -f "$QT_ANDROID/lib/cmake/Qt6/qt.toolchain.cmake"
+          test -d "$QT_HOST"
+
           cmake -S . -B build-android -G Ninja -C cmake/android-arm64.cmake \
             -DCMAKE_BUILD_TYPE=Debug \
             -DCMAKE_TOOLCHAIN_FILE="$RUNNER_TEMP/vcpkg/scripts/buildsystems/vcpkg.cmake" \
@@ -107,7 +126,7 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p out
-          apk=$(find build-android -name '*.apk' | head -1)
+          apk=$(find build-android -name '*.apk' | head -1 || true)
           echo "Found APK: $apk"
           test -n "$apk"
           cp "$apk" out/LMMS-Android-arm64-debug.apk
