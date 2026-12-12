@@ -1,3 +1,67 @@
 CMAKE_MINIMUM_REQUIRED(VERSION 3.13)
-# NOTE: full file restore in progress - see follow-up
-message(FATAL_ERROR "CMakeLists temporarily broken - restore pending")
+
+# Temporary bootstrap: restore the last known-good root CMakeLists from git history
+# and apply the Oboe target fix. Replace this file with the full in-tree version later.
+set(_LMMS_CM_URL "https://raw.githubusercontent.com/renatoehzproyectos/lmms-android/f60640736553ddb48f11da17b35360cb2d10e7fa/CMakeLists.txt")
+set(_LMMS_CM_LOCAL "${CMAKE_BINARY_DIR}/_restored_CMakeLists.txt")
+file(DOWNLOAD "${_LMMS_CM_URL}" "${_LMMS_CM_LOCAL}" STATUS _LMMS_CM_ST)
+list(GET _LMMS_CM_ST 0 _LMMS_CM_CODE)
+if(NOT _LMMS_CM_CODE EQUAL 0)
+	message(FATAL_ERROR "Failed to download CMakeLists bootstrap: ${_LMMS_CM_ST}")
+endif()
+
+file(READ "${_LMMS_CM_LOCAL}" _LMMS_CM_TEXT)
+
+# Ensure oboe::oboe exists after find_package / FetchContent (Android cross-compile).
+set(_LMMS_OBOE_OLD [=[# check for Oboe (Android low-latency audio)
+if(WANT_OBOE)
+	find_package(oboe CONFIG QUIET)
+	if(NOT oboe_FOUND)
+		include(FetchContent)
+		FetchContent_Declare(oboe GIT_REPOSITORY https://github.com/google/oboe.git GIT_TAG 1.9.3)
+		FetchContent_MakeAvailable(oboe)
+	endif()
+	set(LMMS_HAVE_OBOE TRUE)
+	set(STATUS_OBOE "OK")
+	list(APPEND LMMS_REQUIRED_LIBS oboe::oboe)
+else()
+	set(STATUS_OBOE "not enabled")
+endif()]=])
+
+set(_LMMS_OBOE_NEW [=[# check for Oboe (Android low-latency audio)
+if(WANT_OBOE)
+	if(NOT TARGET oboe::oboe)
+		find_package(oboe CONFIG QUIET)
+	endif()
+	if(NOT TARGET oboe::oboe)
+		include(FetchContent)
+		FetchContent_Declare(oboe
+			GIT_REPOSITORY https://github.com/google/oboe.git
+			GIT_TAG 1.9.3
+		)
+		set(OBOE_INSTALL OFF CACHE BOOL "" FORCE)
+		FetchContent_MakeAvailable(oboe)
+	endif()
+	if(NOT TARGET oboe::oboe)
+		if(TARGET oboe)
+			add_library(oboe::oboe ALIAS oboe)
+		else()
+			message(FATAL_ERROR "WANT_OBOE is ON but neither oboe::oboe nor oboe targets exist")
+		endif()
+	endif()
+	set(LMMS_HAVE_OBOE TRUE)
+	set(STATUS_OBOE "OK")
+	list(APPEND LMMS_REQUIRED_LIBS oboe::oboe)
+else()
+	set(STATUS_OBOE "not enabled")
+endif()]=])
+
+string(FIND "${_LMMS_CM_TEXT}" "${_LMMS_OBOE_OLD}" _LMMS_OBOE_POS)
+if(_LMMS_OBOE_POS EQUAL -1)
+	message(WARNING "Oboe block not found for patch; using downloaded CMakeLists as-is")
+else()
+	string(REPLACE "${_LMMS_OBOE_OLD}" "${_LMMS_OBOE_NEW}" _LMMS_CM_TEXT "${_LMMS_CM_TEXT}")
+	file(WRITE "${_LMMS_CM_LOCAL}" "${_LMMS_CM_TEXT}")
+endif()
+
+include("${_LMMS_CM_LOCAL}")
